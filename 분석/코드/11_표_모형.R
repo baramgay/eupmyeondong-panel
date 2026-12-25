@@ -1,0 +1,9 @@
+# 모형 비교 숫자. 07·08 결과와 모형요약만 읽어 표_모형.txt, 전국비율.csv 를 씀
+suppressPackageStartupMessages(library(data.table)); options(width = 220); od <- Sys.getenv("OUT_DIR", "분석/결과"); r <- function(f) fread(file.path(od, f), encoding = "UTF-8")
+f <- list.files(od, "^모형요약_.*rds$", full.names = TRUE); Q <- lapply(f, readRDS); nt <- rbindlist(lapply(Q, function(q) data.table(va = q$va, T0 = q$T0, as.data.table(q$nat)))); fwrite(nt, file.path(od, "전국비율.csv"), bom = TRUE)
+sink(file.path(od, "표_모형.txt")); cat("적합 수", length(Q), "\nR̂ 최댓값(full)\n"); for (q in Q) if (q$va == "full") cat(q$T0, round(max(q$rhat, na.rm = TRUE), 3), names(which.max(q$rhat)), "| 1.05 초과", sum(q$rhat > 1.05, na.rm = TRUE), "\n")
+s <- r("점수.csv"); m <- s[set != "연도별"]; fm <- function(e, l, h) sprintf("%.4f (%.4f-%.4f)", e, l, h)
+for (u in c("전체", "읍면", "동", "안묶임", "경계제외", "천명이상")) { cat("\n====", u, "\n"); print(dcast(m[sub == u & metric %in% c("brier", "log", "auc", "비율", "crps", "cov80", "cov95")], set + h + cut + method ~ metric, value.var = "est")[, lapply(.SD, function(x) if (is.numeric(x)) round(x, 4) else x)], nrows = 500) }
+d <- r("점수차.csv"); cat("\n==== 제안:full 빼기 다른 방법 (주 점수 Brier, 음수 = 제안이 나음)\n"); print(d[sub == "전체" & metric %in% c("brier", "crps"), .(set, h, cut, metric, method, 차 = fm(est, lo, hi))], nrows = 500)
+cat("\n==== 전국 급감 비율: 95% 구간에 든 시점 수\n"); print(nt[, .(시점 = .N, 적중95 = sum(obs >= `2.5%` & obs <= `97.5%`), 적중80 = sum(obs >= `10%` & obs <= `90%`), 평균폭95 = round(mean(`97.5%` - `2.5%`), 4), 실제 = round(mean(obs), 4), 예측 = round(mean(mean), 4)), by = .(va, h, cut)], nrows = 200)
+b <- r("분해.csv"); cat("\n==== 분해 평균\n"); b[, set := fifelse(h == 10, "십년", fifelse(T0 >= 2018, "18-20", "13-17"))]; print(b[, lapply(.SD, function(x) round(mean(x), 4)), by = .(set, h, cut, method), .SDcols = 5:8], nrows = 200); sink()
